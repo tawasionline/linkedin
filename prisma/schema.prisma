@@ -1,0 +1,129 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model LinkedInAccount {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  linkedinId      String   @unique
+  name            String
+  email           String?
+  profileUrl      String?
+  profileImageUrl String?
+  headline        String?
+  accessToken     String?  // OAuth access token - presence indicates connection
+  refreshToken    String?  // OAuth refresh token
+  tokenExpiresAt  DateTime? // Token expiration time
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  posts           LinkedInPost[]
+  styleSamples    WritingStyleSample[]
+}
+
+model LinkedInPost {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  linkedinPostId  String   @unique
+  urn             String?  // LinkedIn URN for API operations
+  authorId        String   @db.ObjectId
+  content         String
+  postUrl         String?
+  mediaUrl        String?
+  likesCount      Int      @default(0)
+  commentsCount   Int      @default(0)
+  sharesCount     Int      @default(0)
+  postedAt        DateTime
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  author          LinkedInAccount @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments        LinkedInComment[]
+
+  @@index([authorId])
+}
+
+model LinkedInComment {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  linkedinCommentId String   @unique
+  postId            String   @db.ObjectId
+  parentCommentId   String?  @db.ObjectId // For nested comments
+  commenterName     String
+  commenterProfileUrl String?
+  commenterImageUrl String?
+  content           String
+  sentiment         String?  // 'positive', 'neutral', 'negative'
+  sentimentScore    Float?   // -1 to 1
+  isProcessed       Boolean  @default(false)
+  commentedAt       DateTime
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  post              LinkedInPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  aiReply           AIReply?
+
+  @@index([postId])
+  @@index([isProcessed])
+}
+
+model AIReply {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  commentId       String   @unique @db.ObjectId
+  generatedContent String
+  editedContent   String?  // If user edits before approval
+  finalContent    String?  // The content that was/will be published
+  status          String   @default("pending") // 'pending', 'approved', 'rejected', 'published', 'auto_published'
+  isNegative      Boolean  @default(false)
+  confidenceScore Float?   // 0 to 1
+  styleMatchScore Float?   // 0 to 1
+  publishedAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  comment         LinkedInComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([isNegative])
+}
+
+model WritingStyleSample {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  accountId   String   @db.ObjectId
+  category    String?  // 'reply', 'post', 'comment', etc.
+  originalText String  // The original post/comment/reply text
+  context     String?  // Context of the writing
+  source      String?  // 'manual', 'imported', 'learned'
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  account     LinkedInAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+}
+
+model OAuthState {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  state       String   @unique
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+}
+
+model DashboardStats {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  totalPosts      Int      @default(0)
+  totalComments   Int      @default(0)
+  pendingReplies  Int      @default(0)
+  autoPublished   Int      @default(0)
+  negativeHeld    Int      @default(0)
+  lastSyncAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
